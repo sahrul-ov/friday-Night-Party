@@ -70,6 +70,7 @@ const loadTex = (url, srgb) => new Promise((res, rej) => texLoader.load(url, (t)
 }, undefined, rej));
 
 let wallMat = null;
+const WALL_TIME = { value: 0 };
 async function buildWall() {
   const [map, normalMap, roughnessMap] = await Promise.all([
     loadTex('../assets/wall_color.jpg', true),
@@ -83,6 +84,24 @@ async function buildWall() {
   // big enough that no grazing camera ever sees its edge; the maps are seamless tiles
   for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(43, 43); t.offset.set(-0.5, -0.5); }
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), mat);
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = WALL_TIME;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime;
+        float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          float a = fract(sin(dot(i, vec2(127.1,311.7)))*43758.5453), b = fract(sin(dot(i+vec2(1,0), vec2(127.1,311.7)))*43758.5453);
+          float c = fract(sin(dot(i+vec2(0,1), vec2(127.1,311.7)))*43758.5453), d = fract(sin(dot(i+vec2(1,1), vec2(127.1,311.7)))*43758.5453);
+          return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }`)
+      .replace('#include <map_fragment>', `
+        vec4 texA = texture2D(map, vMapUv);
+        vec4 texB = texture2D(map, vMapUv + vec2(0.371, 0.613));          // another part of the tile
+        vec2 wp = vMapUv * 0.35;
+        float n = vnoise(wp + vec2(uTime*0.07, -uTime*0.05)) * 0.65 + vnoise(wp*2.3 - uTime*0.11) * 0.35;
+        float m = smoothstep(0.48, 0.62, n + 0.12*sin(uTime*0.9));
+        vec4 tex = mix(texA, texB * vec4(1.08, 1.1, 1.1, 1.0), m * 0.75);
+        diffuseColor *= tex;`);
+  };
   wall.receiveShadow = true;
   scene.add(wall);
   wallMat = mat;
@@ -109,10 +128,10 @@ const silverSide = new THREE.MeshPhysicalMaterial({
 
 // extrusion settings per part, in svg px
 const PARTS = {
-  title:     { depth: 84, bevel: 4,   mats: [goldFace, goldSide] },
-  signature: { depth: 40, bevel: 1.6, mats: [silverFace, silverSide] },
-  ornament:  { depth: 34, bevel: 1.4, mats: [goldFace, goldSide] },
-  tagline:   { depth: 26, bevel: 1.0, mats: [goldFace, goldSide] },
+  title:     { depth: 170, bevel: 4,   mats: [goldFace, goldSide] },
+  signature: { depth: 85,  bevel: 1.6, mats: [silverFace, silverSide] },
+  ornament:  { depth: 70,  bevel: 1.4, mats: [goldFace, goldSide] },
+  tagline:   { depth: 56,  bevel: 1.0, mats: [goldFace, goldSide] },
 };
 function partFor(file, cy) {
   if (file === 'white') return 'signature';
@@ -173,6 +192,10 @@ const front = new THREE.DirectionalLight(0xffdc9a, 1.1);
 front.position.set(1.5, 2.5, 12);
 scene.add(front);
 
+// gold glints: a small warm point light glides across just in front of the letters
+const glint = new THREE.PointLight(0xffe6b0, 0, 6, 2);
+scene.add(glint);
+
 const fill = new THREE.DirectionalLight(0x9fd8d8, 0.35);
 fill.position.set(6, 2, 9);
 scene.add(fill);
@@ -228,10 +251,10 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.14, 0.5, 0.88);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, fade: { value: 1 }, res: { value: new THREE.Vector2(W, H) } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, fade: { value: 1 }, breathe: { value: 1 }, leakAmt: { value: 0.55 }, leakPos: { value: new THREE.Vector2(1.05, -0.08) }, res: { value: new THREE.Vector2(W, H) } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float time; uniform float fade; uniform vec2 res; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float time; uniform float fade; uniform float breathe; uniform float leakAmt; uniform vec2 leakPos; uniform vec2 res; varying vec2 vUv;
     float hash(vec2 p){ p = fract(p*vec2(443.897,441.423)); p += dot(p, p.yx+19.19); return fract((p.x+p.y)*p.x); }
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
@@ -240,10 +263,11 @@ const grade = new ShaderPass({
       c = c * vec3(0.90, 1.02, 1.04) + vec3(0.015, 0.035, 0.04);          // cyan-grey cast, lifted blacks
       c = smoothstep(vec3(-0.02), vec3(1.06), c);                         // soft s-curve
       // yellow-green light leak from the bottom-right corner, breathing slowly
-      vec2 lp = vec2(1.05 + 0.04*sin(time*0.7), -0.08 + 0.05*sin(time*0.45));
-      float leak = exp(-dot((vUv - lp)*vec2(1.0,1.4), (vUv - lp)*vec2(1.0,1.4)) * 3.2);
-      c = c + vec3(0.42, 0.46, 0.12) * leak * 0.55;
-      c = mix(c, c * vec3(1.02, 1.04, 0.8), leak);
+      c *= breathe;                                                       // slow light breathing
+      vec2 lp = leakPos;
+      float leak = exp(-dot((vUv - lp)*vec2(1.0,1.4), (vUv - lp)*vec2(1.0,1.4)) * 2.6) * leakAmt;
+      c = c + vec3(0.42, 0.46, 0.12) * leak;
+      c = mix(c, c * vec3(1.02, 1.04, 0.8), clamp(leak, 0.0, 1.0));
       // darker top edge + vignette
       c *= mix(0.72, 1.0, smoothstep(1.0, 0.62, vUv.y));
       vec2 d = (vUv - 0.5) * vec2(1.0, 0.8);
@@ -297,8 +321,22 @@ function applyTrack(t) {
 
 // Ending: from ~17.8 s the camera eases closer and the letters are lifted off a
 // calmer, darker wall so INFINITE SIGNATURE / ULTRA LOUNGE & KTV read clearly.
-const END = { t0: 17.8, t1: 19.0, push: 0.2, goldGlow: 0.32, silverGlow: 0.55, frontBoost: 0.55, wallDim: 0.45 };
+const END = { t0: 17.8, t1: 19.0, push: 0.12, goldGlow: 0.32, silverGlow: 0.55, frontBoost: 0.55, wallDim: 0.45 };
 function endK(t) { const k = clamp01((t - END.t0) / (END.t1 - END.t0)); return k * k * (3 - 2 * k); }
+
+// ---- animated effects, matched to the sample: breathing light, pulsing leak, glints
+const wave = (t, a, b, c) => (Math.sin(t * a) + Math.sin(t * b + 1.7) * 0.6 + Math.sin(t * c + 4.1) * 0.35) / 1.95;
+function animateFx(t) {
+  WALL_TIME.value = t;
+  grade.uniforms.breathe.value = 1.0 + 0.07 * wave(t, 1.3, 2.9, 0.7);
+  const pulse = 0.5 + 0.5 * wave(t, 0.9, 0.37, 1.7);                       // 0..1
+  grade.uniforms.leakAmt.value = 0.15 + 0.95 * pulse * pulse;
+  grade.uniforms.leakPos.value.set(1.02 + 0.08 * Math.sin(t * 0.41), -0.06 + 0.10 * Math.sin(t * 0.53 + 1.0));
+  // glint passes: every 3.2 s a highlight runs left -> right across the letters
+  const ph = (t % 3.2) / 3.2;
+  glint.position.set(-9 + 18 * ph, 1.4 + 0.6 * Math.sin(t * 1.7), 1.6);
+  glint.intensity = 14 * Math.sin(Math.PI * Math.min(1, ph * 1.1)) ** 2;
+}
 
 function applyShot(i, t) {
   if (TRACK) applyTrack(t);
@@ -326,6 +364,7 @@ function applyShot(i, t) {
 
   grade.uniforms.fade.value = 1;
   grade.uniforms.time.value = t;
+  animateFx(t);
 }
 
 function shotAt(t) { let i = 0; for (let j = 0; j < SHOTS.length; j++) if (t >= SHOTS[j].t0) i = j; return i; }
