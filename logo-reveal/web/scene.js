@@ -16,23 +16,29 @@ const W = +q.get('w') || 1920, H = +q.get('h') || 1080;
 const RENDER_MODE = q.has('render');
 
 // ---------------------------------------------------------------- shots
-// Times are seconds on the global 22 s timeline. Each shot overlaps the next
-// by XF seconds; the dissolve itself is done by ffmpeg (xfade) after rendering.
-// from/to: camera position, look: look-at target, roll in degrees.
-export const XF = 0.4;
+// Camera plan copied from the sample: hard cuts at 3.96 / 8.12 / 11.84 / 15.68 s.
+// The camera mostly sits below the logo looking up, so the dark under-sides of the
+// letters show. from/to: camera position, look: look-at target, roll in degrees,
+// ease: 'linear' | 'inout' | 'out' (fast start, long settle).
 export const SHOTS = [
-  { t0: 0.0, t1: 4.4, from: [-7.6, -1.6, 3.4], to: [-3.2, -1.2, 3.1], lookFrom: [-3.4, 1.25, 0], lookTo: [0.8, 1.25, 0],
-    roll: [-6, -3], fov: 34, aperture: 0.010, sweep: [-9, 2], fadeIn: 0.8 },
-  { t0: 4.0, t1: 8.0, from: [7.2, 2.6, 4.3], to: [5.0, 1.6, 4.7], lookFrom: [0.6, 1.0, 0], lookTo: [-1.6, 0.7, 0],
-    roll: [5, 2], fov: 36, aperture: 0.012, sweep: [8, -4] },
-  { t0: 7.6, t1: 11.6, from: [5.6, -5.4, 8.8], to: [3.4, -4.0, 8.4], lookFrom: [0.6, -0.2, 0], lookTo: [-0.2, 0.1, 0],
-    roll: [3, 1], fov: 38, aperture: 0.006, sweep: [6, -6] },
-  { t0: 11.2, t1: 15.2, from: [-7.4, -4.4, 9.6], to: [-3.6, -2.6, 10.6], lookFrom: [-0.4, -0.3, 0], lookTo: [0.2, -0.2, 0],
-    roll: [-4, -2], fov: 36, aperture: 0.005, sweep: [-7, 5] },
-  { t0: 14.8, t1: 17.6, from: [-3.2, -3.4, 3.3], to: [-0.6, -3.0, 3.6], lookFrom: [-0.6, -0.75, 0], lookTo: [1.6, -0.65, 0],
-    roll: [-7, -4], fov: 34, aperture: 0.012, sweep: [-5, 4] },
-  { t0: 17.2, t1: 22.0, from: [0.7, -0.6, 14.6], to: [0.0, -0.05, 12.6], lookFrom: [0.1, -0.05, 0], lookTo: [0.0, 0.0, 0],
-    roll: [1.2, 0], fov: 35, aperture: 0.003, sweep: [-12, 12], sweepWindow: [0.25, 0.75] },
+  // 1. close, below-right, title running down to the right, slow creep
+  { t0: 0.00, t1: 3.96, from: [4.6, -2.6, 3.3], to: [3.6, -2.3, 3.1], lookFrom: [-0.6, 1.35, 0], lookTo: [-1.3, 1.3, 0],
+    roll: [-17, -15], fov: 40, aperture: 0.004, ease: 'linear' },
+  // 2. grazing along the wall from the lower left, tracking right, letters rising
+  { t0: 3.96, t1: 8.12, from: [-10.5, -3.4, 1.7], to: [-6.8, -3.0, 1.9], lookFrom: [-2.4, 1.0, 0], lookTo: [1.6, 0.6, 0],
+    roll: [13, 10], fov: 42, aperture: 0.006, ease: 'linear' },
+  // 3. from below, logo in the upper half, drifting right and easing back
+  { t0: 8.12, t1: 11.84, from: [-1.8, -7.2, 6.4], to: [1.4, -6.8, 7.4], lookFrom: [-0.8, 0.2, 0], lookTo: [0.4, 0.1, 0],
+    roll: [7, 6], fov: 40, aperture: 0.003, ease: 'linear' },
+  // 4. wide, oblique from the lower left, logo tilted, slow push
+  { t0: 11.84, t1: 15.68, from: [-8.0, -10.0, 13.5], to: [-6.6, -8.6, 12.2], lookFrom: [0.2, -0.1, 0], lookTo: [0.1, -0.1, 0],
+    roll: [16, 15], fov: 38, aperture: 0.002, ease: 'linear' },
+  // 5. starts tight on the title from below-right, pulls out and swings to the front
+  { t0: 15.68, t1: 18.40, from: [4.2, -1.5, 1.9], to: [0.2, -3.4, 15.0], lookFrom: [1.2, 1.5, 0], lookTo: [0.0, 0.05, 0],
+    roll: [-22, 0], fov: 40, aperture: 0.002, ease: 'out' },
+  // 6. front, slightly from below, nearly locked off
+  { t0: 18.40, t1: 22.00, from: [0.2, -3.4, 15.0], to: [0.05, -3.2, 14.6], lookFrom: [0.0, 0.05, 0], lookTo: [0.0, 0.05, 0],
+    roll: [0, 0], fov: 40, aperture: 0.0015, ease: 'linear' },
 ];
 export const DURATION = 22.0;
 
@@ -47,13 +53,13 @@ renderer.toneMappingExposure = 1.05;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x05090a);
-scene.fog = new THREE.FogExp2(0x0b1414, 0.018); // far wall falls off into darkness
+scene.background = new THREE.Color(0x5d6e6c);
+scene.fog = new THREE.FogExp2(0x5d6e6c, 0.004); // far wall falls off into darkness
 const camera = new THREE.PerspectiveCamera(35, W / H, 0.1, 100);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
-scene.environmentIntensity = 0.7;
+scene.environmentIntensity = 0.55;
 
 // ---------------------------------------------------------------- wall
 const texLoader = new THREE.TextureLoader();
@@ -70,12 +76,12 @@ async function buildWall() {
     loadTex('../assets/wall_rough.jpg', false),
   ]);
   const mat = new THREE.MeshStandardMaterial({
-    map, normalMap, roughnessMap, normalScale: new THREE.Vector2(1.6, 1.6),
-    metalness: 0.0, envMapIntensity: 0.10, color: 0x93a8a8,
+    map, normalMap, roughnessMap, normalScale: new THREE.Vector2(2.2, 2.2),
+    metalness: 0.0, envMapIntensity: 0.10, color: 0xc4d2d0,
   });
   // big enough that no grazing camera ever sees its edge; the maps are seamless tiles
-  for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8, 8); t.offset.set(-0.5, -0.5); }
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(224, 140), mat);
+  for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(43, 43); t.offset.set(-0.5, -0.5); }
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), mat);
   wall.receiveShadow = true;
   scene.add(wall);
 }
@@ -84,26 +90,27 @@ async function buildWall() {
 // The SVGs are traced at 4x the 720x467 source; 200 svg px = 1 world unit.
 const PX = 1 / 200;
 const CENTER = { x: 360 * 4, y: 256 * 4 };
+const LOGO_SCALE = 1.25, LOGO_Y = 0.1;
 
 const goldFace = new THREE.MeshPhysicalMaterial({
-  color: 0xf4c868, metalness: 1, roughness: 0.24, clearcoat: 0.5, clearcoatRoughness: 0.18, envMapIntensity: 1.35,
+  color: 0xf2cf78, metalness: 1, roughness: 0.32, clearcoat: 0.15, clearcoatRoughness: 0.3, envMapIntensity: 1.2,
 });
 const goldSide = new THREE.MeshPhysicalMaterial({
-  color: 0xc08a34, metalness: 1, roughness: 0.34, envMapIntensity: 1.1,
+  color: 0x2c2d22, metalness: 0.55, roughness: 0.5, envMapIntensity: 0.45,
 });
 const silverFace = new THREE.MeshPhysicalMaterial({
   color: 0xe9edf2, metalness: 1, roughness: 0.2, clearcoat: 0.5, clearcoatRoughness: 0.15, envMapIntensity: 1.3,
 });
 const silverSide = new THREE.MeshPhysicalMaterial({
-  color: 0xa9b0b8, metalness: 1, roughness: 0.3, envMapIntensity: 1.1,
+  color: 0x2a2f31, metalness: 0.55, roughness: 0.5, envMapIntensity: 0.45,
 });
 
 // extrusion settings per part, in svg px
 const PARTS = {
-  title:     { depth: 62, bevel: 5,   mats: [goldFace, goldSide] },
-  signature: { depth: 30, bevel: 1.6, mats: [silverFace, silverSide] },
-  ornament:  { depth: 26, bevel: 1.4, mats: [goldFace, goldSide] },
-  tagline:   { depth: 20, bevel: 1.0, mats: [goldFace, goldSide] },
+  title:     { depth: 84, bevel: 4,   mats: [goldFace, goldSide] },
+  signature: { depth: 40, bevel: 1.6, mats: [silverFace, silverSide] },
+  ornament:  { depth: 34, bevel: 1.4, mats: [goldFace, goldSide] },
+  tagline:   { depth: 26, bevel: 1.0, mats: [goldFace, goldSide] },
 };
 function partFor(file, cy) {
   if (file === 'white') return 'signature';
@@ -115,8 +122,11 @@ function partFor(file, cy) {
 async function buildLogo() {
   const logo = new THREE.Group();
   // flip svg's y-down into world y-up; three flips face winding for negative scale
-  logo.scale.set(PX, -PX, PX);
-  logo.position.set(-CENTER.x * PX, CENTER.y * PX, 0);
+  // LOGO_SCALE / LOGO_Y: our logo is wide and short, the sample's is tall (ornaments above
+  // and below), so it is enlarged a little and centred where the sample's logo sits.
+  const S = PX * LOGO_SCALE;
+  logo.scale.set(S, -S, PX);
+  logo.position.set(-CENTER.x * S, CENTER.y * S + LOGO_Y, 0);
   for (const file of ['gold', 'white']) {
     const text = await (await fetch(`../assets/${file}.svg`)).text();
     const data = new SVGLoader().parse(text);
@@ -144,25 +154,22 @@ async function buildLogo() {
 }
 
 // ---------------------------------------------------------------- lights
-scene.add(new THREE.HemisphereLight(0xbfe4e0, 0x1a2624, 0.22));
+scene.add(new THREE.HemisphereLight(0xc6e6e4, 0x0e1817, 0.18));
 
-const key = new THREE.DirectionalLight(0xfff0d6, 3.6);
-key.position.set(-6.5, 8.5, 10);
+const key = new THREE.DirectionalLight(0xf6f2e4, 4.2);
+key.position.set(-2.5, 10, 7.5);
 key.castShadow = true;
 key.shadow.mapSize.set(4096, 4096);
 Object.assign(key.shadow.camera, { left: -11, right: 11, top: 7, bottom: -7, near: 1, far: 40 });
-key.shadow.radius = 5;
+key.shadow.radius = 3;
 key.shadow.blurSamples = 16;
 key.shadow.bias = -0.0004;
 scene.add(key);
 
-const fill = new THREE.DirectionalLight(0x8fd2d6, 0.55);
-fill.position.set(9, -3, 7);
+const fill = new THREE.DirectionalLight(0x9fd8d8, 0.35);
+fill.position.set(6, 2, 9);
 scene.add(fill);
 
-const sweep = new THREE.SpotLight(0xffe0aa, 0, 0, 0.22, 1.0, 0);
-sweep.position.set(0, 3.5, 9);
-scene.add(sweep, sweep.target);
 
 // ---------------------------------------------------------------- dust
 function makeDust() {
@@ -181,7 +188,7 @@ function makeDust() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3));
   const mat = new THREE.PointsMaterial({
-    map: new THREE.CanvasTexture(c), size: 0.045, transparent: true, opacity: 0.55,
+    map: new THREE.CanvasTexture(c), size: 0.035, transparent: true, opacity: 0.22,
     depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff2dc,
   });
   const pts = new THREE.Points(geo, mat);
@@ -208,9 +215,9 @@ const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(1);
 composer.setSize(W, H);
 composer.addPass(new RenderPass(scene, camera));
-const bokeh = new BokehPass(scene, camera, { focus: 10, aperture: 0.005, maxblur: 0.012 });
+const bokeh = new BokehPass(scene, camera, { focus: 10, aperture: 0.005, maxblur: 0.004 });
 composer.addPass(bokeh);
-const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.32, 0.55, 0.82);
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.14, 0.5, 0.88);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
@@ -222,10 +229,18 @@ const grade = new ShaderPass({
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.299,0.587,0.114));
-      c = mix(c * vec3(0.90,1.03,1.05) + vec3(0.0,0.010,0.014), c * vec3(1.04,1.0,0.92), smoothstep(0.25,0.85,l)); // teal shadows, warm highlights
-      c = smoothstep(vec3(-0.03), vec3(1.04), c);                       // gentle s-curve
+      c = mix(vec3(l), c, 0.66);                                          // a bit desaturated
+      c = c * vec3(0.90, 1.02, 1.04) + vec3(0.015, 0.035, 0.04);          // cyan-grey cast, lifted blacks
+      c = smoothstep(vec3(-0.02), vec3(1.06), c);                         // soft s-curve
+      // yellow-green light leak from the bottom-right corner, breathing slowly
+      vec2 lp = vec2(1.05 + 0.04*sin(time*0.7), -0.08 + 0.05*sin(time*0.45));
+      float leak = exp(-dot((vUv - lp)*vec2(1.0,1.4), (vUv - lp)*vec2(1.0,1.4)) * 3.2);
+      c = c + vec3(0.42, 0.46, 0.12) * leak * 0.55;
+      c = mix(c, c * vec3(1.02, 1.04, 0.8), leak);
+      // darker top edge + vignette
+      c *= mix(0.72, 1.0, smoothstep(1.0, 0.62, vUv.y));
       vec2 d = (vUv - 0.5) * vec2(1.0, 0.8);
-      c *= 1.0 - dot(d,d) * 1.3;                         // vignette
+      c *= 1.0 - dot(d,d) * 1.1;
       c += (hash(vUv*res + fract(time*7.13)*97.0) - 0.5) * 0.045;       // film grain
       gl_FragColor = vec4(c * fade, 1.0);
     }`,
@@ -236,45 +251,68 @@ composer.addPass(grade);
 let dust;
 const V = (a) => new THREE.Vector3(...a);
 const lerp = (a, b, k) => a + (b - a) * k;
-const ease = (k) => { k = Math.min(1, Math.max(0, k)); const s = k * k * (3 - 2 * k); return lerp(k, s, 0.45); };
+const EASE = {
+  linear: (k) => k,
+  inout: (k) => k * k * (3 - 2 * k),
+  out: (k) => 1 - Math.pow(1 - k, 3.2),
+};
+const clamp01 = (k) => Math.min(1, Math.max(0, k));
+
+// Camera path recovered from the sample video (tools/track_camera.py): one pose
+// per frame at 25 fps. When it is loaded it drives the camera; SHOTS is the
+// hand-made fallback.
+let TRACK = null;
+const _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3();
+function applyTrack(t) {
+  const F = TRACK.frames, x = t * TRACK.fps;
+  const i0 = Math.min(F.length - 1, Math.floor(x)), i1 = Math.min(F.length - 1, i0 + 1);
+  const cut = TRACK.cuts.includes(i1);              // never blend across a cut
+  const k = cut ? 0 : x - i0;
+  _p0.fromArray(F[i0].p); _p1.fromArray(F[i1].p);
+  _q0.fromArray(F[i0].q); _q1.fromArray(F[i1].q);
+  camera.position.copy(_p0.lerp(_p1, k));
+  camera.quaternion.copy(_q0.slerp(_q1, k));
+  camera.fov = TRACK.fov; camera.updateProjectionMatrix();
+  // focus on the wall point at the centre of the frame
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const d = dir.z < -1e-3 ? -camera.position.z / dir.z : 10;
+  bokeh.uniforms.focus.value = Math.min(40, d);
+  bokeh.uniforms.aperture.value = 0.0008;
+}
 
 function applyShot(i, t) {
-  const s = SHOTS[i];
-  const k = ease((t - s.t0) / (s.t1 - s.t0));
-  camera.position.copy(V(s.from).lerp(V(s.to), k));
-  const look = V(s.lookFrom).lerp(V(s.lookTo), k);
-  camera.fov = s.fov; camera.updateProjectionMatrix();
-  camera.up.set(0, 1, 0);
-  camera.lookAt(look);
-  camera.rotateZ(THREE.MathUtils.degToRad(lerp(s.roll[0], s.roll[1], k)));
+  if (TRACK) applyTrack(t);
+  else {
+    const s = SHOTS[i];
+    const k = EASE[s.ease || 'linear'](clamp01((t - s.t0) / (s.t1 - s.t0)));
+    camera.position.copy(V(s.from).lerp(V(s.to), k));
+    const look = V(s.lookFrom).lerp(V(s.lookTo), k);
+    camera.fov = s.fov; camera.updateProjectionMatrix();
+    camera.up.set(0, 1, 0);
+    camera.lookAt(look);
+    camera.rotateZ(THREE.MathUtils.degToRad(lerp(s.roll[0], s.roll[1], k)));
+    bokeh.uniforms.focus.value = camera.position.distanceTo(look);
+    bokeh.uniforms.aperture.value = s.aperture;
+  }
 
-  bokeh.uniforms.focus.value = camera.position.distanceTo(look);
-  bokeh.uniforms.aperture.value = s.aperture;
-
-  // light sweep across the letters
-  const [w0, w1] = s.sweepWindow || [0, 1];
-  const sk = Math.min(1, Math.max(0, ((t - s.t0) / (s.t1 - s.t0) - w0) / (w1 - w0)));
-  const sx = lerp(s.sweep[0], s.sweep[1], sk);
-  sweep.position.set(sx, 3.5, 9);
-  sweep.target.position.set(sx * 0.55, 0.2, 0);
-  sweep.intensity = 5.5 * Math.sin(Math.PI * sk);
-
-  key.intensity = 3.6 * (1 + 0.025 * Math.sin(t * 9.1) * Math.sin(t * 3.7)); // faint flicker
+  key.intensity = 4.2 * (1 + 0.025 * Math.sin(t * 9.1) * Math.sin(t * 3.7)); // faint flicker
   updateDust(dust, t);
 
-  let fade = 1;
-  if (s.fadeIn) fade = Math.min(1, (t - s.t0) / s.fadeIn);
-  grade.uniforms.fade.value = fade * fade;
+  grade.uniforms.fade.value = 1;
   grade.uniforms.time.value = t;
 }
 
 function shotAt(t) { let i = 0; for (let j = 0; j < SHOTS.length; j++) if (t >= SHOTS[j].t0) i = j; return i; }
 
 window.renderShot = (i, t) => { applyShot(i, t); composer.render(); };
-window.SHOTS = SHOTS; window.DURATION = DURATION; window.XF = XF;
+window.SHOTS = SHOTS; window.DURATION = DURATION;
 
 window.ready = (async () => {
   await Promise.all([buildWall(), buildLogo()]);
+  if (!q.has('notrack')) {
+    const r = await fetch('../assets/camera_track.json');
+    if (r.ok) TRACK = await r.json();
+  }
   dust = makeDust();
   return true;
 })();
