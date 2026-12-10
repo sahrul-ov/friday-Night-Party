@@ -55,6 +55,8 @@ const THEMES = {
   },
 };
 const THEME = THEMES[q.get('theme')] || THEMES.stone;
+// ?style=v3: the earlier cut (thinner letters, closer ending push, no extra animated effects)
+const V3 = q.get('style') === 'v3';
 
 // ---------------------------------------------------------------- renderer
 const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
@@ -116,7 +118,7 @@ async function buildWall() {
         vec2 wp = vMapUv * 0.35;
         float n = vnoise(wp + vec2(uTime*0.07, -uTime*0.05)) * 0.65 + vnoise(wp*2.3 - uTime*0.11) * 0.35;
         float m = smoothstep(0.48, 0.62, n + 0.12*sin(uTime*0.9));
-        vec4 tex = mix(texA, texB * vec4(1.08, 1.1, 1.1, 1.0), m * ${THEME.layer.toFixed(2)});
+        vec4 tex = mix(texA, texB * vec4(1.08, 1.1, 1.1, 1.0), m * ${(V3 ? 0 : THEME.layer).toFixed(2)});
         diffuseColor *= tex;`);
   };
   wall.receiveShadow = true;
@@ -144,11 +146,12 @@ const silverSide = new THREE.MeshPhysicalMaterial({
 });
 
 // extrusion settings per part, in svg px
+const D = V3 ? [84, 40, 34, 26] : [170, 85, 70, 56];
 const PARTS = {
-  title:     { depth: 170, bevel: 4,   mats: [goldFace, goldSide] },
-  signature: { depth: 85,  bevel: 1.6, mats: [silverFace, silverSide] },
-  ornament:  { depth: 70,  bevel: 1.4, mats: [goldFace, goldSide] },
-  tagline:   { depth: 56,  bevel: 1.0, mats: [goldFace, goldSide] },
+  title:     { depth: D[0], bevel: 4,   mats: [goldFace, goldSide] },
+  signature: { depth: D[1], bevel: 1.6, mats: [silverFace, silverSide] },
+  ornament:  { depth: D[2], bevel: 1.4, mats: [goldFace, goldSide] },
+  tagline:   { depth: D[3], bevel: 1.0, mats: [goldFace, goldSide] },
 };
 function partFor(file, cy) {
   if (file === 'white') return 'signature';
@@ -338,12 +341,17 @@ function applyTrack(t) {
 
 // Ending: from ~17.8 s the camera eases closer and the letters are lifted off a
 // calmer, darker wall so INFINITE SIGNATURE / ULTRA LOUNGE & KTV read clearly.
-const END = { t0: 17.8, t1: 19.0, push: 0.12, goldGlow: 0.32, silverGlow: 0.55, frontBoost: 0.55, wallDim: 0.45 };
+const END = { t0: 17.8, t1: 19.0, push: V3 ? 0.2 : 0.12, goldGlow: 0.32, silverGlow: 0.55, frontBoost: 0.55, wallDim: 0.45 };
 function endK(t) { const k = clamp01((t - END.t0) / (END.t1 - END.t0)); return k * k * (3 - 2 * k); }
 
 // ---- animated effects, matched to the sample: breathing light, pulsing leak, glints
 const wave = (t, a, b, c) => (Math.sin(t * a) + Math.sin(t * b + 1.7) * 0.6 + Math.sin(t * c + 4.1) * 0.35) / 1.95;
 function animateFx(t) {
+  if (V3) {                                   // v3 look: steady light, gently drifting leak, no glints
+    grade.uniforms.breathe.value = 1; grade.uniforms.leakAmt.value = 0.55; glint.intensity = 0;
+    grade.uniforms.leakPos.value.set(1.05 + 0.04 * Math.sin(t * 0.7), -0.08 + 0.05 * Math.sin(t * 0.45));
+    return;
+  }
   WALL_TIME.value = t;
   grade.uniforms.breathe.value = 1.0 + 0.07 * wave(t, 1.3, 2.9, 0.7);
   const pulse = 0.5 + 0.5 * wave(t, 0.9, 0.37, 1.7);                       // 0..1

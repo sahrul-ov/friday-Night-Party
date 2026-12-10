@@ -16,7 +16,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const W = +arg('w', 1920), H = +arg('h', 1080), FPS = +arg('fps', 25);
 const THEME = arg('theme', 'stone');
-const OUT = path.join(ROOT, 'out', THEME === 'stone' ? '' : THEME);
+const STYLE = arg('style', '');
+const OUT = path.join(ROOT, 'out', (THEME === 'stone' ? '' : THEME) + (STYLE ? '_' + STYLE : ''));
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff': 'font/woff' };
 const server = http.createServer((req, res) => {
@@ -31,7 +32,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage({ viewport: { width: W, height: H } });
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('[page]', m.text()); });
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-await page.goto(`http://localhost:${port}/web/index.html?render&w=${W}&h=${H}&theme=${THEME}`);
+await page.goto(`http://localhost:${port}/web/index.html?render&w=${W}&h=${H}&theme=${THEME}&style=${STYLE}`);
 await page.evaluate(() => window.ready);
 const SHOTS = await page.evaluate(() => window.SHOTS);
 const DURATION = await page.evaluate(() => window.DURATION);
