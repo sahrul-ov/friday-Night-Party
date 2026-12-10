@@ -2,7 +2,7 @@
 //   node tools/render.mjs                       -> out/infinite_signature_reveal.mp4
 //   node tools/render.mjs --stills 2,6.5,9 ...  -> out/stills/*.jpg (quick look)
 //   node tools/render.mjs --w 640 --h 360 --stills 1,5 --compare sample.mp4  -> out/compare.jpg
-//   options: --w 1920 --h 1080 --fps 25
+//   options: --w 1920 --h 1080 --fps 25 --from 17.5 (re-render only the tail)
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -64,10 +64,13 @@ if (stills) {
   }
 } else {
   // one continuous timeline; shots change with hard cuts, like the sample
+  // --from <seconds>: keep the frames already rendered before that time, redo the rest
   const dir = path.join(OUT, 'frames');
-  fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  const from = Math.round(+arg('from', 0) * FPS);
+  if (!from) fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
   const n = Math.round(DURATION * FPS), t0 = Date.now();
-  for (let f = 0; f < n; f++) {
+  for (let f = from; f < n; f++) {
     const t = f / FPS;
     await grab(shotAt(t), t, path.join(dir, `${String(f).padStart(4, '0')}.jpg`));
     if (f % 25 === 0) console.log(`frame ${f}/${n}  ${((Date.now() - t0) / 1000).toFixed(0)} s`);

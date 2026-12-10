@@ -69,6 +69,7 @@ const loadTex = (url, srgb) => new Promise((res, rej) => texLoader.load(url, (t)
   res(t);
 }, undefined, rej));
 
+let wallMat = null;
 async function buildWall() {
   const [map, normalMap, roughnessMap] = await Promise.all([
     loadTex('../assets/wall_color.jpg', true),
@@ -84,6 +85,7 @@ async function buildWall() {
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), mat);
   wall.receiveShadow = true;
   scene.add(wall);
+  wallMat = mat;
 }
 
 // ---------------------------------------------------------------- logo
@@ -93,13 +95,13 @@ const CENTER = { x: 360 * 4, y: 256 * 4 };
 const LOGO_SCALE = 1.25, LOGO_Y = 0.1;
 
 const goldFace = new THREE.MeshPhysicalMaterial({
-  color: 0xeab84c, metalness: 1, roughness: 0.32, clearcoat: 0.15, clearcoatRoughness: 0.3, envMapIntensity: 1.2,
+  color: 0xeab84c, emissive: 0xc8962e, emissiveIntensity: 0, metalness: 1, roughness: 0.32, clearcoat: 0.15, clearcoatRoughness: 0.3, envMapIntensity: 1.2,
 });
 const goldSide = new THREE.MeshPhysicalMaterial({
   color: 0x2c2d22, metalness: 0.55, roughness: 0.5, envMapIntensity: 0.45,
 });
 const silverFace = new THREE.MeshPhysicalMaterial({
-  color: 0xe9edf2, metalness: 1, roughness: 0.2, clearcoat: 0.5, clearcoatRoughness: 0.15, envMapIntensity: 1.3,
+  color: 0xe9edf2, emissive: 0xdfe6ee, emissiveIntensity: 0, metalness: 1, roughness: 0.2, clearcoat: 0.5, clearcoatRoughness: 0.15, envMapIntensity: 1.3,
 });
 const silverSide = new THREE.MeshPhysicalMaterial({
   color: 0x2a2f31, metalness: 0.55, roughness: 0.5, envMapIntensity: 0.45,
@@ -277,6 +279,14 @@ function applyTrack(t) {
   _q0.fromArray(F[i0].q); _q1.fromArray(F[i1].q);
   camera.position.copy(_p0.lerp(_p1, k));
   camera.quaternion.copy(_q0.slerp(_q1, k));
+  const ek = endK(t);
+  if (ek > 0) {
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (fwd.z < -1e-3) {
+      const hit = camera.position.clone().addScaledVector(fwd, -camera.position.z / fwd.z);
+      camera.position.lerp(hit, END.push * ek);
+    }
+  }
   camera.fov = TRACK.fov; camera.updateProjectionMatrix();
   // focus on the wall point at the centre of the frame
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -284,6 +294,11 @@ function applyTrack(t) {
   bokeh.uniforms.focus.value = Math.min(40, d);
   bokeh.uniforms.aperture.value = 0.0008;
 }
+
+// Ending: from ~17.8 s the camera eases closer and the letters are lifted off a
+// calmer, darker wall so INFINITE SIGNATURE / ULTRA LOUNGE & KTV read clearly.
+const END = { t0: 17.8, t1: 19.0, push: 0.2, goldGlow: 0.32, silverGlow: 0.55, frontBoost: 0.55, wallDim: 0.45 };
+function endK(t) { const k = clamp01((t - END.t0) / (END.t1 - END.t0)); return k * k * (3 - 2 * k); }
 
 function applyShot(i, t) {
   if (TRACK) applyTrack(t);
@@ -302,6 +317,12 @@ function applyShot(i, t) {
 
   key.intensity = 4.2 * (1 + 0.025 * Math.sin(t * 9.1) * Math.sin(t * 3.7)); // faint flicker
   updateDust(dust, t);
+
+  const ek = endK(t);
+  goldFace.emissiveIntensity = END.goldGlow * ek;
+  silverFace.emissiveIntensity = END.silverGlow * ek;
+  front.intensity = 1.1 + END.frontBoost * ek;
+  if (wallMat) wallMat.color.setHex(0xc4d2d0).multiplyScalar(1 - END.wallDim * ek);
 
   grade.uniforms.fade.value = 1;
   grade.uniforms.time.value = t;
