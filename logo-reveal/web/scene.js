@@ -93,7 +93,7 @@ const CENTER = { x: 360 * 4, y: 256 * 4 };
 const LOGO_SCALE = 1.25, LOGO_Y = 0.1;
 
 const goldFace = new THREE.MeshPhysicalMaterial({
-  color: 0xf2cf78, metalness: 1, roughness: 0.32, clearcoat: 0.15, clearcoatRoughness: 0.3, envMapIntensity: 1.2,
+  color: 0xeab84c, metalness: 1, roughness: 0.32, clearcoat: 0.15, clearcoatRoughness: 0.3, envMapIntensity: 1.2,
 });
 const goldSide = new THREE.MeshPhysicalMaterial({
   color: 0x2c2d22, metalness: 0.55, roughness: 0.5, envMapIntensity: 0.45,
@@ -165,6 +165,11 @@ key.shadow.radius = 3;
 key.shadow.blurSamples = 16;
 key.shadow.bias = -0.0004;
 scene.add(key);
+
+// soft frontal light: keeps the gold faces bright when the camera is square-on (final hold)
+const front = new THREE.DirectionalLight(0xffdc9a, 1.1);
+front.position.set(1.5, 2.5, 12);
+scene.add(front);
 
 const fill = new THREE.DirectionalLight(0x9fd8d8, 0.35);
 fill.position.set(6, 2, 9);
