@@ -2,7 +2,7 @@
 //   node tools/render.mjs                       -> out/infinite_signature_reveal.mp4
 //   node tools/render.mjs --stills 2,6.5,9 ...  -> out/stills/*.jpg (quick look)
 //   node tools/render.mjs --w 640 --h 360 --stills 1,5 --compare sample.mp4  -> out/compare.jpg
-//   options: --w 1920 --h 1080 --fps 25 --from 17.5 (re-render only the tail)
+//   options: --theme stone|marble (marble renders into out/marble/) --w 1920 --h 1080 --fps 25 --from 17.5 (re-render only the tail)
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -15,7 +15,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const W = +arg('w', 1920), H = +arg('h', 1080), FPS = +arg('fps', 25);
-const OUT = path.join(ROOT, 'out');
+const THEME = arg('theme', 'stone');
+const OUT = path.join(ROOT, 'out', THEME === 'stone' ? '' : THEME);
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff': 'font/woff' };
 const server = http.createServer((req, res) => {
@@ -30,7 +31,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage({ viewport: { width: W, height: H } });
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('[page]', m.text()); });
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-await page.goto(`http://localhost:${port}/web/index.html?render&w=${W}&h=${H}`);
+await page.goto(`http://localhost:${port}/web/index.html?render&w=${W}&h=${H}&theme=${THEME}`);
 await page.evaluate(() => window.ready);
 const SHOTS = await page.evaluate(() => window.SHOTS);
 const DURATION = await page.evaluate(() => window.DURATION);

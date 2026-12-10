@@ -42,6 +42,20 @@ export const SHOTS = [
 ];
 export const DURATION = 22.0;
 
+// ---------------------------------------------------------------- theme
+// ?theme=stone (default, like the sample) or ?theme=marble (dark navy marble, gold veins)
+const THEMES = {
+  stone: {
+    tex: 'wall', wallColor: 0xc4d2d0, normalScale: 2.2, wallEnv: 0.10, sky: 0x5d6e6c, fog: 0.004,
+    sat: 0.66, tint: [0.90, 1.02, 1.04], lift: [0.015, 0.035, 0.04], leak: [0.42, 0.46, 0.12], layer: 0.75,
+  },
+  marble: {
+    tex: 'marble', wallColor: 0x3a4152, normalScale: 0.5, wallEnv: 0.25, glow: 0.85, sky: 0x060a12, fog: 0.022,
+    sat: 0.9, tint: [0.96, 0.98, 1.06], lift: [0.004, 0.008, 0.02], leak: [0.55, 0.36, 0.10], layer: 0.35,
+  },
+};
+const THEME = THEMES[q.get('theme')] || THEMES.stone;
+
 // ---------------------------------------------------------------- renderer
 const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
@@ -53,8 +67,8 @@ renderer.toneMappingExposure = 1.05;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x5d6e6c);
-scene.fog = new THREE.FogExp2(0x5d6e6c, 0.004); // far wall falls off into darkness
+scene.background = new THREE.Color(THEME.sky);
+scene.fog = new THREE.FogExp2(THEME.sky, THEME.fog); // far wall falls off into darkness
 const camera = new THREE.PerspectiveCamera(35, W / H, 0.1, 100);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -73,14 +87,17 @@ let wallMat = null;
 const WALL_TIME = { value: 0 };
 async function buildWall() {
   const [map, normalMap, roughnessMap] = await Promise.all([
-    loadTex('../assets/wall_color.jpg', true),
-    loadTex('../assets/wall_normal.jpg', false),
-    loadTex('../assets/wall_rough.jpg', false),
+    loadTex(`../assets/${THEME.tex}_color.jpg`, true),
+    loadTex(`../assets/${THEME.tex}_normal.jpg`, false),
+    loadTex(`../assets/${THEME.tex}_rough.jpg`, false),
   ]);
   const mat = new THREE.MeshStandardMaterial({
-    map, normalMap, roughnessMap, normalScale: new THREE.Vector2(2.2, 2.2),
-    metalness: 0.0, envMapIntensity: 0.10, color: 0xc4d2d0,
+    map, normalMap, roughnessMap, normalScale: new THREE.Vector2(THEME.normalScale, THEME.normalScale),
+    metalness: 0.0, envMapIntensity: THEME.wallEnv, color: THEME.wallColor,
   });
+  if (THEME.glow) {            // marble: the stone's own colour (navy + gold veins) shows through any lighting
+    mat.emissiveMap = map; mat.emissive = new THREE.Color(0xffffff); mat.emissiveIntensity = THEME.glow;
+  }
   // big enough that no grazing camera ever sees its edge; the maps are seamless tiles
   for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(43, 43); t.offset.set(-0.5, -0.5); }
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), mat);
@@ -99,7 +116,7 @@ async function buildWall() {
         vec2 wp = vMapUv * 0.35;
         float n = vnoise(wp + vec2(uTime*0.07, -uTime*0.05)) * 0.65 + vnoise(wp*2.3 - uTime*0.11) * 0.35;
         float m = smoothstep(0.48, 0.62, n + 0.12*sin(uTime*0.9));
-        vec4 tex = mix(texA, texB * vec4(1.08, 1.1, 1.1, 1.0), m * 0.75);
+        vec4 tex = mix(texA, texB * vec4(1.08, 1.1, 1.1, 1.0), m * ${THEME.layer.toFixed(2)});
         diffuseColor *= tex;`);
   };
   wall.receiveShadow = true;
@@ -259,14 +276,14 @@ const grade = new ShaderPass({
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.299,0.587,0.114));
-      c = mix(vec3(l), c, 0.66);                                          // a bit desaturated
-      c = c * vec3(0.90, 1.02, 1.04) + vec3(0.015, 0.035, 0.04);          // cyan-grey cast, lifted blacks
+      c = mix(vec3(l), c, ${THEME.sat.toFixed(2)});                                          // a bit desaturated
+      c = c * vec3(${THEME.tint.join(',')}) + vec3(${THEME.lift.join(',')});          // cyan-grey cast, lifted blacks
       c = smoothstep(vec3(-0.02), vec3(1.06), c);                         // soft s-curve
       // yellow-green light leak from the bottom-right corner, breathing slowly
       c *= breathe;                                                       // slow light breathing
       vec2 lp = leakPos;
       float leak = exp(-dot((vUv - lp)*vec2(1.0,1.4), (vUv - lp)*vec2(1.0,1.4)) * 2.6) * leakAmt;
-      c = c + vec3(0.42, 0.46, 0.12) * leak;
+      c = c + vec3(${THEME.leak.join(',')}) * leak;
       c = mix(c, c * vec3(1.02, 1.04, 0.8), clamp(leak, 0.0, 1.0));
       // darker top edge + vignette
       c *= mix(0.72, 1.0, smoothstep(1.0, 0.62, vUv.y));
@@ -360,7 +377,7 @@ function applyShot(i, t) {
   goldFace.emissiveIntensity = END.goldGlow * ek;
   silverFace.emissiveIntensity = END.silverGlow * ek;
   front.intensity = 1.1 + END.frontBoost * ek;
-  if (wallMat) wallMat.color.setHex(0xc4d2d0).multiplyScalar(1 - END.wallDim * ek);
+  if (wallMat) wallMat.color.setHex(THEME.wallColor).multiplyScalar(1 - END.wallDim * ek);
 
   grade.uniforms.fade.value = 1;
   grade.uniforms.time.value = t;
