@@ -33,3 +33,12 @@ python3 -I tools/track_camera.py frames/ assets/camera_track.json
 Realtime preview: serve this folder (`python3 -m http.server`) and open `/web/index.html`.
 
 Software WebGL takes about 6 s per 1080p frame, so a full render is about an hour.
+
+## Flyer ending (19–25 s)
+
+```
+python3 tools/flyer_segment.py source/flyer_friday_18dec.png out/flyer   # 6 s camera move
+tools/join_flyer.sh out/infinite_signature_reveal.mp4 out/flyer/flyer_segment.mp4 out/INFINITE_SIGNATURE_reveal_flyer.mp4
+```
+The flyer shot starts tight on the address panel, pans bottom-left → bottom-right,
+then pulls back to the whole flyer; it dissolves in from the logo reveal at 19 s.
