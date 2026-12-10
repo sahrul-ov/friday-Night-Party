@@ -1,0 +1,12 @@
+{
+  "name": "infinite-signature-logo-reveal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "assets": "python3 -I tools/masks.py source/logo.jpg assets && for n in gold white; do potrace -s -t 30 -a 1.2 -O 0.6 -o assets/$n.svg assets/$n.pbm; done && rm -f assets/*.pbm && python3 -I tools/wall.py assets",
+    "render": "node tools/render.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  }
+}
