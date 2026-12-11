@@ -56,7 +56,11 @@ const THEMES = {
 };
 const THEME = THEMES[q.get('theme')] || THEMES.stone;
 // ?style=v3: the earlier cut (thinner letters, closer ending push, no extra animated effects)
-const V3 = q.get('style') === 'v3';
+// ?style=v3bg: the v3 cut plus the animated background (moving wall, breathing light, flowing vein shimmer)
+const STYLE = q.get('style') || '';
+const V3 = STYLE.startsWith('v3');
+const BGFX = !V3 || STYLE === 'v3bg';
+const SHIMMER = STYLE === 'v3bg' && THEME.glow ? 2.0 : 0;   // light flowing along the marble's gold veins
 
 // ---------------------------------------------------------------- renderer
 const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
@@ -118,8 +122,16 @@ async function buildWall() {
         vec2 wp = vMapUv * 0.35;
         float n = vnoise(wp + vec2(uTime*0.07, -uTime*0.05)) * 0.65 + vnoise(wp*2.3 - uTime*0.11) * 0.35;
         float m = smoothstep(0.48, 0.62, n + 0.12*sin(uTime*0.9));
-        vec4 tex = mix(texA, texB * vec4(1.08, 1.1, 1.1, 1.0), m * ${(V3 ? 0 : THEME.layer).toFixed(2)});
-        diffuseColor *= tex;`);
+        vec4 tex = mix(texA, texB * vec4(1.08, 1.1, 1.1, 1.0), m * ${(BGFX ? (STYLE === 'v3bg' ? Math.max(THEME.layer, 0.6) : THEME.layer) : 0).toFixed(2)});
+        diffuseColor *= tex;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          float gv = clamp((texA.r - texA.b) * 3.0, 0.0, 1.0);                    // gold veins only
+          vec2 fp = vMapUv * 3.0;
+          float band = vnoise(fp + vec2(uTime*0.45, uTime*0.12)) * 0.6 + vnoise(fp*2.1 - vec2(uTime*0.3, -uTime*0.2)) * 0.4;
+          float flow = smoothstep(0.55, 0.85, band);
+          totalEmissiveRadiance += vec3(1.0, 0.72, 0.32) * gv * flow * ${SHIMMER.toFixed(2)};
+        }`);
   };
   wall.receiveShadow = true;
   scene.add(wall);
@@ -347,7 +359,7 @@ function endK(t) { const k = clamp01((t - END.t0) / (END.t1 - END.t0)); return k
 // ---- animated effects, matched to the sample: breathing light, pulsing leak, glints
 const wave = (t, a, b, c) => (Math.sin(t * a) + Math.sin(t * b + 1.7) * 0.6 + Math.sin(t * c + 4.1) * 0.35) / 1.95;
 function animateFx(t) {
-  if (V3) {                                   // v3 look: steady light, gently drifting leak, no glints
+  if (!BGFX) {                                // v3 look: steady light, gently drifting leak, no glints
     grade.uniforms.breathe.value = 1; grade.uniforms.leakAmt.value = 0.55; glint.intensity = 0;
     grade.uniforms.leakPos.value.set(1.05 + 0.04 * Math.sin(t * 0.7), -0.08 + 0.05 * Math.sin(t * 0.45));
     return;
@@ -360,7 +372,7 @@ function animateFx(t) {
   // glint passes: every 3.2 s a highlight runs left -> right across the letters
   const ph = (t % 3.2) / 3.2;
   glint.position.set(-9 + 18 * ph, 1.4 + 0.6 * Math.sin(t * 1.7), 1.6);
-  glint.intensity = 14 * Math.sin(Math.PI * Math.min(1, ph * 1.1)) ** 2;
+  glint.intensity = V3 ? 0 : 14 * Math.sin(Math.PI * Math.min(1, ph * 1.1)) ** 2;   // v3bg: background only
 }
 
 function applyShot(i, t) {
